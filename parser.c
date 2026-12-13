@@ -541,13 +541,11 @@ cTSStream::~cTSStream()
 int cTSStream::ProcessTSPacket(uint8_t *data, sStreamPacket *pkt, sStreamPacket *pkt_side_data, bool iframe)
 {
   int ret = 1;
+
+  if (!data || !m_pesParser)
+    return ret;
+
   int lastError = m_pesParser->GetError();
-
-  if (!data)
-    return ret;
-
-  if (!m_pesParser)
-    return ret;
 
   int payloadSize = m_pesParser->ParsePacketHeader(data);
   if (payloadSize == 0)
@@ -557,14 +555,15 @@ int cTSStream::ProcessTSPacket(uint8_t *data, sStreamPacket *pkt, sStreamPacket 
   else if (payloadSize < 0)
   {
     if (lastError)
-      return 1;
-    else
-      return -m_pesParser->GetError();
+      return ret;
+    const int error = m_pesParser->GetError();
+    return error ? -error : ret;
   }
 
   if (!m_pesParser->AddPESPacket(data+TS_SIZE-payloadSize, payloadSize))
   {
-    return -m_pesParser->GetError();
+    const int error = m_pesParser->GetError();
+    return error ? -error : ret;
   }
 
   m_pesParser->Parse(pkt, pkt_side_data);
