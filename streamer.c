@@ -926,7 +926,8 @@ bool cLiveStreamer::SeekTime(int64_t time, uint32_t &serial)
 
 void cLiveStreamer::RetuneChannel(const cChannel *channel)
 {
-  if (m_Channel != channel || !m_VideoInput.IsOpen())
+  if (!m_Channel || !channel ||
+      !(m_Channel->GetChannelID() == channel->GetChannelID()) || !m_VideoInput.IsOpen())
     return;
 
   INFOLOG("re-tune to channel %s", m_Channel->Name());
