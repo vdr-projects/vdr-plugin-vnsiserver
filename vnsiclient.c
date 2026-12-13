@@ -2349,50 +2349,69 @@ bool cVNSIClient::processRECORDINGS_Rename(cRequestPacket &req) /* OPCODE 103 */
 
 bool cVNSIClient::processRECORDINGS_Delete(cRequestPacket &req) /* OPCODE 104 */
 {
-  cString recName;
-  cRecording* recording = nullptr;
-
   uint32_t uid = req.extract_U32();
-  recording = cRecordingsCache::GetInstance().LookupWrite(uid);
+  cString recName = cRecordingsCache::GetInstance().LookupFileName(uid);
 
   cResponsePacket resp;
   resp.init(req.getRequestID());
 
-  if (recording)
   {
-    DEBUGLOG("deleting recording: %s", recording->Name());
-
-    cRecordControl *rc = cRecordControls::GetRecordControl(recording->FileName());
-    if (!rc)
-    {
-      if (recording->Delete())
-      {
-        // Copy svdrdeveldevelp's way of doing this, see if it works
 #if VDRVERSNUM >= 20301
-        LOCK_RECORDINGS_WRITE;
-        Recordings->DelByName(recording->FileName());
-#else
-        Recordings.DelByName(recording->FileName());
+    LOCK_RECORDINGS_WRITE;
+#if VDRVERSNUM >= 20309
+    Recordings->SetExplicitModify();
 #endif
-        INFOLOG("Recording \"%s\" deleted", recording->FileName());
-        resp.add_U32(VNSI_RET_OK);
+    cRecording* recording = !isempty(*recName) ? Recordings->GetByName(*recName) : nullptr;
+#else
+    cRecording* recording = !isempty(*recName) ? Recordings.GetByName(*recName) : nullptr;
+#endif
+
+    if (recording)
+    {
+      DEBUGLOG("deleting recording: %s", recording->Name());
+
+#if VDRVERSNUM >= 20102
+      if (!recording->IsInUse())
+#else
+      if (!cRecordControls::GetRecordControl(recording->FileName()))
+#endif
+      {
+        if (recording->Delete())
+        {
+#if VDRVERSNUM >= 20708
+          LOCK_DELETEDRECORDINGS_WRITE;
+          Recordings->Del(recording, false);
+          DeletedRecordings->Add(recording);
+          Recordings->SetModified();
+          Recordings->TouchUpdate();
+#elif VDRVERSNUM >= 20301
+          Recordings->DelByName(recording->FileName());
+#if VDRVERSNUM >= 20309
+          Recordings->SetModified();
+#endif
+#else
+          Recordings.DelByName(recording->FileName());
+#endif
+          INFOLOG("Recording \"%s\" deleted", *recName);
+          resp.add_U32(VNSI_RET_OK);
+        }
+        else
+        {
+          ERRORLOG("Error while deleting recording!");
+          resp.add_U32(VNSI_RET_ERROR);
+        }
       }
       else
       {
-        ERRORLOG("Error while deleting recording!");
-        resp.add_U32(VNSI_RET_ERROR);
+        ERRORLOG("Recording \"%s\" is currently in use", recording->Name());
+        resp.add_U32(VNSI_RET_DATALOCKED);
       }
     }
     else
     {
-      ERRORLOG("Recording \"%s\" is in use by timer %d", recording->Name(), rc->Timer()->Index() + 1);
-      resp.add_U32(VNSI_RET_DATALOCKED);
+      ERRORLOG("Error in recording name \"%s\" (uid %08x)", *recName ? *recName : "", uid);
+      resp.add_U32(VNSI_RET_DATAUNKNOWN);
     }
-  }
-  else
-  {
-    ERRORLOG("Error in recording name \"%s\"", (const char*)recName);
-    resp.add_U32(VNSI_RET_DATAUNKNOWN);
   }
 
   resp.finalise();

@@ -92,42 +92,11 @@ const cRecording* cRecordingsCache::Lookup(uint32_t uid) {
   return r;
 }
 
-cRecording* cRecordingsCache::LookupWrite(uint32_t uid)
+cString cRecordingsCache::LookupFileName(uint32_t uid)
 {
-  DEBUGLOG("%s - lookup uid: %08x", __FUNCTION__, uid);
-
-  if(m_recordings.find(uid) == m_recordings.end())
-  {
-    DEBUGLOG("%s - not found !", __FUNCTION__);
-    return NULL;
-  }
-
-  m_mutex.Lock();
-  cString filename = m_recordings[uid].filename;
-  DEBUGLOG("%s - filename: %s", __FUNCTION__, (const char*)filename);
-
-  cRecording* r;
-  if (!m_recordings[uid].isDeleted)
-  {
-#if VDRVERSNUM >= 20301
-    LOCK_RECORDINGS_WRITE;
-    r = Recordings->GetByName(filename);
-#else
-    r = Recordings.GetByName(filename);
-#endif
-  }
-  else
-  {
-#if VDRVERSNUM >= 20301
-    LOCK_DELETEDRECORDINGS_WRITE;
-    r = DeletedRecordings->GetByName(filename);
-#else
-    r = DeletedRecordings.GetByName(filename);
-#endif
-  }
-
-  DEBUGLOG("%s - recording %s", __FUNCTION__, (r == NULL) ? "not found !" : "found");
-  m_mutex.Unlock();
-
-  return r;
+  cMutexLock lock(&m_mutex);
+  auto it = m_recordings.find(uid);
+  if (it == m_recordings.end() || it->second.isDeleted)
+    return cString();
+  return it->second.filename;
 }

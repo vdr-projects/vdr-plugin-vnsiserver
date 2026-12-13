@@ -46,7 +46,7 @@ public:
   uint32_t Register(const cRecording* recording, bool deleted = false);
 
   const cRecording* Lookup(uint32_t uid);
-  cRecording* LookupWrite(uint32_t uid);
+  cString LookupFileName(uint32_t uid);
 
 private:
   struct RecordingsInfo
