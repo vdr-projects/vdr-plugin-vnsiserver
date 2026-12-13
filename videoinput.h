@@ -60,6 +60,8 @@ protected:
   cVideoBuffer     *m_VideoBuffer;
   int               m_Priority;
   bool              m_DataSeen;
+  time_t            m_StartEitInjection;
+  time_t            m_LastEitInjection;
   cChannel m_PmtChannel;
   cCondWait &m_Event;
   std::shared_ptr<cDummyReceiver> m_DummyReceiver;

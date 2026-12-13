@@ -493,6 +493,8 @@ cVideoInput::cVideoInput(cCondWait &event)
   m_VideoBuffer = NULL;
   m_Priority = 0;
   m_DataSeen = false;
+  m_StartEitInjection = 0;
+  m_LastEitInjection = 0;
 }
 
 cVideoInput::~cVideoInput()
@@ -507,6 +509,8 @@ bool cVideoInput::Open(const cChannel *channel, int priority, cVideoBuffer *vide
   m_Priority = priority;
   m_RetuneRequested = false;
   m_DataSeen = false;
+  m_StartEitInjection = 0;
+  m_LastEitInjection = 0;
   m_Device = cDevice::GetDevice(m_Channel, m_Priority, false);
   m_camSlot = nullptr;
 
@@ -544,7 +548,13 @@ bool cVideoInput::Open(const cChannel *channel, int priority, cVideoBuffer *vide
         if (!m_Device->AttachReceiver(m_Receiver))
           return false;
         if (m_camSlot)
+        {
           m_camSlot->StartDecrypting();
+#if VDRVERSNUM >= 20305
+          if (m_camSlot->WantsTsData())
+            m_StartEitInjection = time(NULL);
+#endif
+        }
         m_Receiver->SetPriority(m_Priority);
       }
       else
@@ -614,6 +624,8 @@ void cVideoInput::Close()
   }
   m_Channel = nullptr;
   m_Device = nullptr;
+  m_StartEitInjection = 0;
+  m_LastEitInjection = 0;
   if (m_VideoBuffer)
   {
     m_VideoBuffer->AttachInput(false);
@@ -636,6 +648,26 @@ cChannel *cVideoInput::PmtChannel()
 
 inline void cVideoInput::Receive(const uchar *data, int length)
 {
+#if VDRVERSNUM >= 20305
+  static constexpr time_t EIT_INJECTION_TIME = 10;
+  if (m_StartEitInjection)
+  {
+    time_t now = time(NULL);
+    if (m_Device)
+    {
+      if (cCamSlot *cs = m_Device->CamSlot())
+      {
+        if (now != m_LastEitInjection)
+        {
+          cs->InjectEit(m_PmtChannel.Sid());
+          m_LastEitInjection = now;
+        }
+      }
+    }
+    if (now - m_StartEitInjection > EIT_INJECTION_TIME)
+      m_StartEitInjection = 0;
+  }
+#endif
   if (!m_DataSeen)
   {
      // generate pat/pmt so we can configure parsers later
